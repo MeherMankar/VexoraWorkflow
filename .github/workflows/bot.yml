@@ -1,16 +1,22 @@
 name: VexoraBypassBot
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - looper.txt
-      - README.md
+  # Triggered by a push to the bot repo (via repository_dispatch from notify-workflow.yml)
+  repository_dispatch:
+    types: [bot-updated]
+
+  # Manual trigger from the Actions tab
   workflow_dispatch:
 
-env:
-  GH_NAME: ${{ secrets.GH_NAME }}
-  GH_EMAIL: ${{ secrets.GH_EMAIL }}
+  # Looper: bumping looper.txt re-triggers after each ~340-min run
+  push:
+    branches: [main]
+    paths:
+      - looper.txt
+
+concurrency:
+  group: bot-runner
+  cancel-in-progress: true   # kills any currently running instance on redeploy
 
 jobs:
   run-bot:
@@ -22,7 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Slim down the runner to free disk space ───────────────────────────
+      # ── 2. Free up runner disk space ─────────────────────────────────────────
       - name: Slim runner
         uses: rokibhasansagar/slimhub_actions@main
 
@@ -34,15 +40,14 @@ jobs:
             bot-src
 
       # ── 4. Fetch config.env from secret Gist ────────────────────────────────
-      #   GIST_URL should be the raw URL of your Gist, e.g.:
+      #   GIST_URL: raw URL of your secret Gist, e.g.:
       #   https://gist.githubusercontent.com/<user>/<gist-id>/raw/config.env
-      #   Make the Gist secret (not public) for safety.
       - name: Fetch config.env from Gist
         run: |
           curl -fsSL "${{ secrets.GIST_URL }}" -o bot-src/config.env
-          echo "config.env written ($(wc -l < bot-src/config.env) lines)"
+          echo "✅ config.env written ($(wc -l < bot-src/config.env) lines)"
 
-      # ── 5. Build Docker image from the bot repo ──────────────────────────────
+      # ── 5. Build Docker image ────────────────────────────────────────────────
       - name: Build image
         run: |
           cd bot-src
@@ -52,7 +57,7 @@ jobs:
             --file Dockerfile \
             -t vexora-bypass-bot .
 
-      # ── 6. Run the bot (up to 340 min, then loop step takes over) ────────────
+      # ── 6. Run bot (up to 340 min) ───────────────────────────────────────────
       - name: Run bot
         timeout-minutes: 340
         continue-on-error: true
@@ -61,7 +66,7 @@ jobs:
             -e GITHUB_ACTIONS=true \
             vexora-bypass-bot
 
-      # ── 7. Bump looper.txt to trigger the next run ───────────────────────────
+      # ── 7. Bump looper.txt to trigger the next cycle ─────────────────────────
       - name: Loop
         if: always()
         continue-on-error: true
@@ -73,7 +78,7 @@ jobs:
           git config --global credential.helper store
 
           git clone \
-            https://${{ secrets.GH_TOKEN }}@github.com/${{ env.GITHUB_REPOSITORY || github.repository }} \
+            https://${{ secrets.GH_TOKEN }}@github.com/${{ github.repository }} \
             loop-repo
           cd loop-repo
           date -u '+%Y-%m-%d %H:%M:%S UTC' > looper.txt
