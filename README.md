@@ -2,39 +2,36 @@
 
 GitHub Actions runner for [VexoraBypassBot](https://github.com/MeherMankar/VexoraBypassBot).
 
-- **Auto-redeploys** whenever a push is made to the bot repo
-- **Config via secret Gist** — stored as a single secret in this repo
-- **Self-looping** — restarts itself every ~340 minutes to stay alive
+- **Self-looping** — restarts every ~340 minutes, pulls latest bot code each time
+- **Config via secret Gist** — one secret in this repo, nothing on the bot repo
+- **No secrets on the bot repo** — main account is never touched
 - **No bot code here** — this repo only contains the workflow
-- **Runs on a separate GitHub account** — keeps your main account safe
 
 ## How it works
 
 ```
-push to VexoraBypassBot (main)
+manual trigger / looper.txt push
         │
         ▼
-notify-workflow.yml fires repository_dispatch → VexoraWorkflow
-        │
-        ▼  (cancels any in-progress run via concurrency group)
 clone bot repo (public) + fetch config.env from secret Gist
         │
         ▼
 docker build → docker run (up to 340 min)
         │
         ▼
-bump looper.txt → git push → triggers next cycle automatically
+bump looper.txt → git push → next cycle starts automatically
 ```
+
+Every cycle pulls the latest code from the bot repo, so updates go live
+within ~340 minutes of pushing to `VexoraBypassBot`. Trigger a manual run
+to deploy immediately.
 
 ## Accounts
 
 | Account | Role |
 |---|---|
-| `MeherMankar` | Owns the bot repo. Sends the redeploy signal on push. |
-| Runner account | Owns this repo. Builds and runs the bot. Never touches the bot repo. |
-
-The bot repo is **public** so the runner account can clone it without any
-special access — only the runner account's own `GH_TOKEN` is needed.
+| `MeherMankar` | Owns the bot repo. No secrets, no workflow changes needed. |
+| Runner account | Owns this repo. Builds and runs the bot. |
 
 ## Setup
 
@@ -49,8 +46,7 @@ Use the **runner account**:
    ```
    https://gist.githubusercontent.com/<runner-user>/<gist-id>/raw/config.env
    ```
-   > The Gist is secret (not indexed) but the raw URL is unauthenticated.
-   > Treat it like a password — rotate it if you ever share it accidentally.
+   > Treat the raw URL like a password — it's unauthenticated.
 
 ### 2. Create a PAT on the runner account
 
@@ -66,7 +62,7 @@ git remote add origin https://github.com/<runner-account>/VexoraWorkflow.git
 git push -u origin main
 ```
 
-### 4. Add secrets to VexoraWorkflow (runner account)
+### 4. Add secrets to VexoraWorkflow (runner account only)
 
 Settings → Secrets and variables → Actions:
 
@@ -78,29 +74,21 @@ Settings → Secrets and variables → Actions:
 | `BOT_REPO` | `MeherMankar/VexoraBypassBot` |
 | `GIST_URL` | Raw Gist URL from step 1 |
 
-### 5. Add secrets to VexoraBypassBot (main account)
+**No secrets needed on the bot repo.**
 
-The bot repo needs to send a redeploy signal to this repo on every push:
-
-Settings → Secrets and variables → Actions:
-
-| Secret | Value |
-|---|---|
-| `WORKFLOW_REPO_TOKEN` | Same PAT from step 2 (runner account) |
-| `WORKFLOW_REPO_SLUG` | `<runner-account>/VexoraWorkflow` |
-
-### 6. First run
+### 5. First run
 
 Go to **VexoraWorkflow → Actions → VexoraBypassBot → Run workflow**.
 
-After that, every `git push` to `VexoraBypassBot/main` will automatically
-cancel the running instance and redeploy with the latest code.
+The bot starts, runs for ~340 min, then loops itself automatically forever.
+
+## Deploying a bot update
+
+Push to `VexoraBypassBot/main` as usual. The next loop picks up the new
+code automatically (~340 min max). To deploy immediately, go to
+**VexoraWorkflow → Actions → VexoraBypassBot → Run workflow** — this cancels
+the current run and starts fresh with the latest code.
 
 ## Updating config
 
-Edit the Gist on the runner account. Changes take effect on the next loop
-(~340 min max), or trigger a manual run to apply immediately.
-
-## Updating the bot
-
-Just push to `VexoraBypassBot/main` as usual. The redeploy is automatic.
+Edit the Gist. Takes effect on the next loop, or trigger a manual run.

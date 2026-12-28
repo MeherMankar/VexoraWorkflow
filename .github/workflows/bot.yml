@@ -1,10 +1,6 @@
 name: VexoraBypassBot
 
 on:
-  # Triggered by a push to the bot repo (via repository_dispatch from notify-workflow.yml)
-  repository_dispatch:
-    types: [bot-updated]
-
   # Manual trigger from the Actions tab
   workflow_dispatch:
 
