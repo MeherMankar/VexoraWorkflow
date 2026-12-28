@@ -28,14 +28,18 @@ jobs:
       - name: Slim runner
         uses: rokibhasansagar/slimhub_actions@main
 
-      # ── 3. Clone the private bot repo ────────────────────────────────────────
+      # ── 3. Install Docker ────────────────────────────────────────────────────
+      - name: Set up Docker
+        uses: docker/setup-buildx-action@v3
+
+      # ── 4. Clone the bot repo ────────────────────────────────────────────────
       - name: Clone bot repo
         run: |
           git clone \
             https://${{ secrets.GH_NAME }}:${{ secrets.GH_TOKEN }}@github.com/${{ secrets.BOT_REPO }} \
             bot-src
 
-      # ── 4. Fetch config.env from secret Gist ────────────────────────────────
+      # ── 5. Fetch config.env from secret Gist ────────────────────────────────
       #   GIST_URL: raw URL of your secret Gist, e.g.:
       #   https://gist.githubusercontent.com/<user>/<gist-id>/raw/config.env
       - name: Fetch config.env from Gist
@@ -43,7 +47,7 @@ jobs:
           curl -fsSL "${{ secrets.GIST_URL }}" -o bot-src/config.env
           echo "✅ config.env written ($(wc -l < bot-src/config.env) lines)"
 
-      # ── 5. Build Docker image ────────────────────────────────────────────────
+      # ── 6. Build Docker image ────────────────────────────────────────────────
       - name: Build image
         run: |
           cd bot-src
@@ -53,7 +57,7 @@ jobs:
             --file Dockerfile \
             -t vexora-bypass-bot .
 
-      # ── 6. Run bot (up to 340 min) ───────────────────────────────────────────
+      # ── 7. Run bot (up to 340 min) ───────────────────────────────────────────
       - name: Run bot
         timeout-minutes: 340
         continue-on-error: true
@@ -62,7 +66,7 @@ jobs:
             -e GITHUB_ACTIONS=true \
             vexora-bypass-bot
 
-      # ── 7. Bump looper.txt to trigger the next cycle ─────────────────────────
+      # ── 8. Bump looper.txt to trigger the next cycle ─────────────────────────
       - name: Loop
         if: always()
         continue-on-error: true
